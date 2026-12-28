@@ -116,18 +116,14 @@ final class SelfTest {
             out = jump(i)
             check("cursor before \"\(word)\"", out.last == "caret \(at)", "\(out)")
         }
-        labels(.words); t = session.shownTargets
-        let painted = t.indices.filter { t[$0].source == .ocr && abs(t[$0].rect.minY - (t.filter { $0.source == .ocr }.map(\.rect.minY).max() ?? 0)) < 200 }
         var hits = 0
-        for i in painted {
+        for word in ["Cardiff", "Lisboa", "Madrid"] {
+            // By word, not by index: OCR can read an icon as text in one scan and not in the next one.
             labels(.words); t = session.shownTargets
-            guard i < t.count, t[i].source == .ocr else { continue }
-            // Buttons have text too. Only the painted row reports "painted".
-            let out = jump(i)
-            for line in out where line.hasPrefix("painted") {
+            guard let i = t.firstIndex(where: { $0.source == .ocr && $0.text == word }) else { continue }
+            for line in jump(i) where line.hasPrefix("painted \(word)") {
                 hits += 1
-                let offset = Int(line.split(separator: " ").last!)!
-                check(line, abs(offset) <= 5)
+                check(line, abs(Int(line.split(separator: " ").last!)!) <= 5)
             }
         }
         check("the 3 painted words come from OCR", hits == 3, "\(hits)")
