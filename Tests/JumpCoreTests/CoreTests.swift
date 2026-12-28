@@ -134,3 +134,39 @@ import Testing
         #expect(Words.ranges(in: s) == [(s as NSString).range(of: "médico")])
     }
 }
+
+@Suite struct KeyGuardTests {
+    func after(_ seconds: Double) -> KeyGuard { var g = KeyGuard(); g.start(at: 10, for: seconds, key: 1); return g }
+
+    // #expect cannot call a mutating method.
+    func eats(_ g: inout KeyGuard, _ key: UInt16, text: Bool = true, held: Bool = false, at now: Double) -> Bool {
+        g.swallows(key, isText: text, isRepeat: held, at: now)
+    }
+
+    @Test(arguments: [0.0, 0.05, 0.1, 0.15, 0.249])
+    func swallowsAnExtraKeyAfterAJump(_ delay: Double) {
+        var g = after(KeyGuard.afterJump)
+        do { let r = eats(&g, 2, text: true, held: false, at: 10 + delay); #expect(r) }
+    }
+    @Test func thenTypingIsNormal() {
+        var g = after(KeyGuard.afterJump)
+        do { let r = eats(&g, 2, text: true, held: false, at: 10.25); #expect(!r) }
+    }
+    @Test func shortcutsAndEscapePassAtOnce() {
+        var g = after(KeyGuard.afterJump)
+        do { let r = eats(&g, 53, text: false, held: false, at: 10); #expect(!r) }
+    }
+    @Test func aHeldKeyStaysOutUntilItGoesUp() {
+        var g = after(KeyGuard.afterJump)
+        for t in stride(from: 10.0, to: 14.0, by: 0.03) { do { let r = eats(&g, 1, text: true, held: true, at: t); #expect(r) } }
+        #expect(!g.isOver(at: 14))
+        g.released(1)
+        #expect(g.isOver(at: 14))
+        do { let r = eats(&g, 1, text: true, held: false, at: 14); #expect(!r) }
+    }
+    @Test func anExtraKeyThatStaysDownIsHeldToo() {
+        var g = after(KeyGuard.afterJump)
+        do { let r = eats(&g, 2, text: true, held: false, at: 10.1); #expect(r) }
+        do { let r = eats(&g, 2, text: true, held: true, at: 11); #expect(r) }
+    }
+}

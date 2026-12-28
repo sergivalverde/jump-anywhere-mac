@@ -32,7 +32,7 @@ final class SelfTest {
     func jump(_ index: Int, shift: Bool = false) -> [String] {
         let before = lines.count
         for letter in session.shownLabels[index] {
-            _ = session.key(0, shift ? String(letter).uppercased() : String(letter), shift ? .shift : [])
+            _ = session.key(5, shift ? String(letter).uppercased() : String(letter), shift ? .shift : [])
         }
         spin(1.5) { self.lines.count > before }
         spin(0.15)
@@ -101,6 +101,48 @@ final class SelfTest {
         again(); session.toggle(.controls)
         check("the same shortcut closes", !session.isActive)
 
+        print("stray keys")
+        let act = session.act
+        var chosen = 0
+        session.act = { _, _ in chosen += 1 }
+        // Its own clock, so the delays are exact. Key codes: 0 is a, 1 is s, 13 is w.
+        var now = ProcessInfo.processInfo.systemUptime
+        func press(_ code: UInt16, _ c: String, after ms: Double, repeated: Bool = false, _ flags: NSEvent.ModifierFlags = []) -> Bool {
+            now += ms / 1000
+            return session.key(code, c, flags, isRepeat: repeated, at: now)
+        }
+        func fresh() { labels(.controls); chosen = 0; now = ProcessInfo.processInfo.systemUptime }
+        /// The first label has one or two letters. Types all of it.
+        func match() { for c in session.shownLabels[0] { _ = press(5, String(c), after: 1) } }
+        for delay in [0.0, 50, 100, 150] {
+            fresh(); match()
+            check("extra key \(Int(delay)) ms after a match is swallowed", chosen == 1 && press(1, "s", after: delay))
+        }
+        fresh(); match()
+        check("Escape and shortcuts pass at once", !press(53, "\u{1b}", after: 1) && !press(8, "c", after: 1, .command) && !press(0, "a", after: 1, .control))
+        session.cancel()
+        check("another app coming forward does not end the pause", press(1, "s", after: 10))
+        fresh(); match()
+        check("typing works again after 0.25 s", !press(1, "s", after: 260))
+        fresh(); match()
+        check("a held key stays out, however long", (0..<60).allSatisfy { _ in press(5, "g", after: 33, repeated: true) })
+        session.release(5)
+        check("and passes after it goes up", !press(5, "g", after: 1))
+        fresh()
+        let single = session.shownLabels.first { $0.count == 1 }!
+        check("wrong first letter: the rest is swallowed and chooses nothing",
+              press(13, "w", after: 1) && press(1, single, after: 80) && chosen == 0 && session.isShowing)
+        check("after the pause the label works", press(1, single, after: 701) && chosen == 1)
+        labels(.words); chosen = 0; now = ProcessInfo.processInfo.systemUptime
+        let long = session.shownLabels.first { $0.count == 2 }!
+        check("wrong second letter: the rest is swallowed too", press(4, String(long.first!), after: 1)
+              && press(13, "w", after: 80) && press(1, String(long.last!), after: 80) && chosen == 0 && session.isShowing)
+        session.start(.controls)
+        check("a letter before the labels are up is swallowed", press(1, "s", after: 1) && chosen == 0)
+        session.cancel()
+        spin(0.4)
+        session.act = act
+
         print("words")
         labels(.words)
         t = session.shownTargets
@@ -120,8 +162,10 @@ final class SelfTest {
         for word in ["Cardiff", "Lisboa", "Madrid"] {
             // By word, not by index: OCR can read an icon as text in one scan and not in the next one.
             labels(.words); t = session.shownTargets
-            guard let i = t.firstIndex(where: { $0.source == .ocr && $0.text == word }) else { continue }
-            for line in jump(i) where line.hasPrefix("painted \(word)") {
+            guard let i = t.firstIndex(where: { $0.source == .ocr && $0.text == word }) else { print("  OCR did not read \(word):", t.filter { $0.source == .ocr }.map(\.text)); continue }
+            let heard = jump(i)
+            if !heard.contains(where: { $0.hasPrefix("painted") }) { print("  heard for \(word): \(heard)") }
+            for line in heard where line.hasPrefix("painted \(word)") {
                 hits += 1
                 check(line, abs(Int(line.split(separator: " ").last!)!) <= 5)
             }

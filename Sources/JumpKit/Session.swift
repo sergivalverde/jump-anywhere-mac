@@ -29,6 +29,10 @@ public final class Session {
     private var targets: [Target] = []
     private var mode = Mode.controls
     private var run = 0
+    private var keyGuard = KeyGuard()
+    private var tapTimer: Timer?
+    /// True while stray letters are kept out of the app after a jump.
+    public var isGuarding: Bool { !isActive && tapTimer != nil }
     public private(set) var isActive = false
     public var isShowing: Bool { isActive && !targets.isEmpty }
     public var shownLabels: [String] { matcher.labels }
@@ -46,6 +50,8 @@ public final class Session {
 
     public func start(_ mode: Mode) {
         cancel()
+        stopTap()
+        keyGuard = KeyGuard()
         guard AXIsProcessTrusted() else { return onProblem(.accessibility) }
         // A password field keeps the keyboard to itself: the letters would go into it.
         if listens, IsSecureEventInputEnabled() { return onProblem(.secureInput) }
@@ -56,7 +62,7 @@ public final class Session {
         let current = run
         if listens {
             tap = KeyTap { [weak self] in self?.handle($0) ?? false }
-            if tap == nil { cancel(); return onProblem(.accessibility) }
+            if tap == nil { isActive = false; return onProblem(.accessibility) }
         }
         let desktop = Desktop.current(only: only)
         let windowsOnly = only != nil, picture = picture
@@ -76,39 +82,85 @@ public final class Session {
         }
     }
 
+    /// Closes the labels. A guard that runs after a jump goes on: the jump itself can bring another app
+    /// forward, and that calls this.
     public func cancel() {
         isActive = false
         targets = []
         overlay.hide()
+        if tapTimer == nil { stopTap() }
+    }
+
+    private func stopTap() {
+        tapTimer?.invalidate()
+        tapTimer = nil
         tap?.stop()
         tap = nil
     }
 
-    /// True when the event is ours and the app in front must not get it.
-    func handle(_ event: NSEvent) -> Bool {
-        guard event.type == .keyDown else { cancel(); return false }  // a click or a scroll: let it through
-        return key(event.keyCode, event.charactersIgnoringModifiers ?? "", event.modifierFlags)
+    /// Closes the labels, but keeps listening until the last key is up and the short pause is over.
+    private func closeAfterJump(_ code: UInt16, at now: Double) {
+        keyGuard.start(at: now, for: KeyGuard.afterJump, key: code)
+        tapTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            // The key-up can get lost (another app, a sleep): ask the system too.
+            if self.listens, let key = self.keyGuard.heldKey, !CGEventSource.keyState(.combinedSessionState, key: key) {
+                self.keyGuard.released(key)
+            }
+            if self.keyGuard.isOver(at: ProcessInfo.processInfo.systemUptime) { self.stopTap() }
+        }
+        cancel()
     }
 
-    public func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) -> Bool {
-        if Int(code) == kVK_Escape { cancel(); return true }
-        guard isShowing else { return false }  // still scanning: the user types in the app
+    /// True when the event is ours and the app in front must not get it.
+    func handle(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyUp:
+            release(event.keyCode)
+            return false
+        case .keyDown:
+            return key(event.keyCode, event.charactersIgnoringModifiers ?? "", event.modifierFlags, isRepeat: event.isARepeat)
+        default:
+            cancel()  // a click or a scroll: let it through
+            return false
+        }
+    }
+
+    public func release(_ code: UInt16) { keyGuard.released(code) }
+
+    public func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags, isRepeat: Bool = false,
+                    at now: Double = ProcessInfo.processInfo.systemUptime) -> Bool {
         if isShortcut(code, flags) { return false }
+        guard isActive else {
+            return isGuarding && keyGuard.swallows(code, isText: Session.isText(code, characters, flags), isRepeat: isRepeat, at: now)
+        }
+        if Int(code) == kVK_Escape { cancel(); return true }
         if flags.contains(.command) { cancel(); return false }  // ⌘Tab, ⌘C...
+        // The labels are not up yet, or the key is held down: nobody wants that letter in the document.
+        guard isShowing, !isRepeat else { return true }
         switch Int(code) {
         case kVK_Tab: start(mode == .controls ? .words : .controls); return true
         case kVK_Delete: matcher.deleteLast(); overlay.update(matcher); return true
         default: break
         }
         guard let letter = characters.first, letter.isLetter else { return true }
+        // The rest of a label that began with a mistake must not choose something else.
+        if keyGuard.swallows(code, isText: true, isRepeat: false, at: now) { return true }
         switch matcher.type(letter) {
-        case .ignored: break
+        case .ignored: keyGuard.start(at: now, for: KeyGuard.afterMistake, key: code)
         case .partial: overlay.update(matcher)
         case .chosen(let index):
             let target = targets[index]
-            cancel()
+            closeAfterJump(code, at: now)
             act(target, flags.contains(.shift))
         }
         return true
+    }
+
+    /// Keys that write or delete in a document. Shortcuts, Escape, arrows and function keys are not text.
+    static func isText(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) -> Bool {
+        if flags.contains(.command) || flags.contains(.control) || Int(code) == kVK_Escape { return false }
+        guard let scalar = characters.unicodeScalars.first else { return true }  // a dead key: ´ or ¨
+        return !(0xF700...0xF8FF).contains(scalar.value) || Int(code) == kVK_ForwardDelete
     }
 }

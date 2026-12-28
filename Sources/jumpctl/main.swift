@@ -99,7 +99,7 @@ case "keys":
     let refused = keys.set([(Shortcut(keyCode: UInt32(kVK_F20), modifiers: 0, key: "F20"), { hot += 1 })])
     post(); print("hot key fires:", hot == 1 && refused.isEmpty)
     let tap = KeyTap { e in
-        guard e.cgEvent?.getIntegerValueField(.eventSourceUserData) == tag else { return false }
+        guard e.type == .keyDown, e.cgEvent?.getIntegerValueField(.eventSourceUserData) == tag else { return false }
         tapped += 1
         return tapped > 1  // the first one passes, the second one is kept
     }
