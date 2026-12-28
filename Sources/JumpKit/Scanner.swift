@@ -90,9 +90,7 @@ public final class Scanner {
 
     private func scanWindows(_ pid: pid_t) {
         let start = CFAbsoluteTimeGetCurrent()
-        let wasOff = NSRunningApplication(processIdentifier: pid).map { ChromiumSwitch.enable($0) } ?? false
-        // Chromium needs a moment to build its tree the first time.
-        if wasOff { usleep(250_000) }
+        if let app = NSRunningApplication(processIdentifier: pid) { ChromiumSwitch.enable(app) }
         let app = AXUIElementCreateApplication(pid)
         var mine = desktop.windows.filter { $0.pid == pid }
         var visited = 0, count = 0
@@ -294,6 +292,7 @@ public final class Scanner {
             if let t = target(element, role: role, kind: caret ? .caret(at) : .click, frame: frame, clip: clip,
                               occluders: occluders, pid: pid, window: window, windowFrame: windowFrame) {
                 var t = t
+                t.text = (text as NSString).substring(with: word)
                 t.point = Clicks.startOfWord(t.rect)
                 result.append(t)
             }

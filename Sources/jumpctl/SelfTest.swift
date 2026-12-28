@@ -39,6 +39,21 @@ final class SelfTest {
         return Array(lines[before...])
     }
 
+    /// A real click, only when the test window is on top there, with the pointer put back after it.
+    static func safeAct(_ id: CGWindowID) -> (Target, Bool) -> Void {
+        { target, right in
+            // Do not move the pointer while the person uses it.
+            while CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 1 { usleep(50_000) }
+            guard Desktop.current().windows.first(where: { $0.frame.contains(target.point) })?.id == id else {
+                print("  the test window is not on top: no click"); return
+            }
+            let pointer = CGEvent(source: nil)!.location
+            Clicks.perform(target, right: right, raise: false)
+            usleep(30_000)
+            CGWarpMouseCursorPosition(pointer)
+        }
+    }
+
     func run() -> Int32 {
         child.executableURL = Bundle.main.executableURL
         child.arguments = ["fixture"]
@@ -61,17 +76,7 @@ final class SelfTest {
         session.listens = false
         session.only = id
         session.placement = .above(id)
-        session.act = { target, right in
-            // Do not move the pointer while the person uses it.
-            while CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 1 { usleep(50_000) }
-            guard Desktop.current().windows.first(where: { $0.frame.contains(target.point) })?.id == id else {
-                print("  the test window is not on top: no click"); return
-            }
-            let pointer = CGEvent(source: nil)!.location
-            Clicks.perform(target, right: right, raise: false)
-            usleep(30_000)
-            CGWarpMouseCursorPosition(pointer)
-        }
+        session.act = SelfTest.safeAct(id)
 
         print("controls")
         labels(.controls)

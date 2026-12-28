@@ -108,6 +108,33 @@ case "keys":
     tap?.stop(); post(); print("a stopped tap is gone:", tapped == 2 && hot == 3)
 case "selftest":
     exit(SelfTest().run())
+case "cold":
+    // How long a Chromium app needs from the switch to a full tree, with one process that asks again and again.
+    let desktop = Desktop.current(only: only)
+    let t = CFAbsoluteTimeGetCurrent()
+    while since(t) < 4000 {
+        let n = Scanner(desktop: desktop, mode: .controls, budget: 0.6).run(windowsOnly: true).targets.count
+        print("\(since(t)) ms: \(n) targets"); usleep(150_000)
+    }
+case "jump":
+    // One real jump on a test window that must be on top: jumpctl jump controls|words --window id (--target n | --word w) [--right]
+    // Without --target it lists the targets.
+    guard let only else { print("needs --window"); break }
+    let session = Session()
+    session.listens = false
+    session.only = only
+    session.placement = .hidden
+    session.act = SelfTest.safeAct(only)
+    var done = false
+    session.onLabels = { _ in done = true }
+    session.start(mode); spin(3) { done }
+    let named = option("--word").flatMap { w in session.shownTargets.firstIndex { $0.text == w } }
+    if let n = named ?? option("--target").flatMap({ Int($0) }), n < session.shownLabels.count {
+        for c in session.shownLabels[n] { _ = session.key(0, String(c), args.contains("--right") ? .shift : []) }
+        spin(0.5)
+    } else {
+        for (i, t) in session.shownTargets.enumerated() { print(i, session.shownLabels[i], t.role, t.source, t.text, t.rect) }
+    }
 case "fixture":
     let fixture = Fixture()
     app.delegate = fixture

@@ -82,6 +82,7 @@ enum AX {
 public enum ChromiumSwitch {
     private static let lock = NSLock()
     private static var cache: [String: Bool] = [:]
+    private static var asked: Set<pid_t> = []
 
     public static func isChromium(_ app: NSRunningApplication) -> Bool {
         guard let path = app.bundleURL?.path else { return false }
@@ -94,16 +95,37 @@ public enum ChromiumSwitch {
         return result
     }
 
-    /// Turns the tree on. True when it was off until now, so it may still be empty.
+    /// For apps that just started: they do not answer at once. The tree itself then needs about 2 s,
+    /// so this runs long before the person asks for labels.
+    public static func enableSoon(_ app: NSRunningApplication) {
+        DispatchQueue.global(qos: .utility).async {
+            guard isChromium(app) else { return }
+            for _ in 0..<10 where !app.isTerminated {
+                if enable(app) { return }
+                lock.lock(); let known = asked.contains(app.processIdentifier); lock.unlock()
+                if known { return }
+                usleep(500_000)
+            }
+        }
+    }
+
+    /// Turns the tree on. True when this call did it.
     @discardableResult
     public static func enable(_ app: NSRunningApplication) -> Bool {
         guard isChromium(app) else { return false }
+        // Electron takes the switch but never reports it as on, so remember who got it.
+        lock.lock()
+        let isNew = asked.insert(app.processIdentifier).inserted
+        lock.unlock()
+        guard isNew else { return false }
         let element = AXUIElementCreateApplication(app.processIdentifier)
         for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] {
-            if (AX.get(element, name) as? Bool) == true { return false }
+            if (AX.get(element, name) as? Bool) == true { return true }
             // Electron takes the first one. Chrome and other Chromium browsers take the second one.
             if AXUIElementSetAttributeValue(element, name as CFString, kCFBooleanTrue) == .success { return true }
         }
+        // It did not answer: ask again the next time.
+        lock.lock(); asked.remove(app.processIdentifier); lock.unlock()
         return false
     }
 }
