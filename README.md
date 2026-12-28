@@ -10,14 +10,12 @@ Prototype. Press a shortcut, letters appear over what is visible on the screen, 
 
 ### Scroll a panel
 
-| Labels | Selected panel |
-|---|---|
-| ![One letter on each panel](docs/scroll-labels.png) | ![An orange outline round the selected panel](docs/scroll-selected.png) |
+![One number on each panel](docs/scroll-labels.png)
 
 - `j` down, `k` up. A short press moves a few lines. Hold the key to go on, faster and faster. The arrow keys work too.
 - `d` / `u`: half a page down / up. `gg` / `G`: top / end. A very long text can need `G` more than once, terminals sooner.
-- Esc ends it. A click, a ⌘ or ⌃ shortcut, another app in front, a password field or a window that moves end it too.
-- With one panel on the screen there is no letter to type: it is selected at once.
+- Nothing marks the selected panel. Esc ends the mode. A click, a ⌘ or ⌃ shortcut, another app in front, a password field or a window that moves end it too.
+- With one panel on the screen there is no number to type: it is selected at once.
 - While it is on, letters do not get into the app. The pointer goes to the panel, because macOS sends the wheel to
   what is under it, and comes back at the end.
 

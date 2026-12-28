@@ -13,7 +13,8 @@ final class Scroller {
     private(set) var keyDown: UInt16?
 
     private let keyboardWorks: () -> Bool
-    private let watchesKeyboard: Bool
+    private let isKeyDown: (UInt16) -> Bool
+    private var lastPress = 0.0
     private let source = CGEventSource(stateID: .privateState)
     private let home: CGPoint
     private var pointerMoved = false
@@ -25,9 +26,9 @@ final class Scroller {
     private lazy var isTerminal = PanelFinder.isTerminal(panel.pid)
     private var lastG = -10.0
 
-    init(panel: Target, watchesKeyboard: Bool, keyboardWorks: @escaping () -> Bool) {
+    init(panel: Target, isKeyDown: @escaping (UInt16) -> Bool, keyboardWorks: @escaping () -> Bool) {
         self.panel = panel
-        self.watchesKeyboard = watchesKeyboard
+        self.isKeyDown = isKeyDown
         self.keyboardWorks = keyboardWorks
         home = CGEvent(source: nil)?.location ?? .zero
         watch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.check() }
@@ -38,6 +39,7 @@ final class Scroller {
         let letter = characters.lowercased()
         let known = ["j", "k", "d", "u", "g"].contains(letter) || [kVK_DownArrow, kVK_UpArrow].contains(Int(code))
         guard known else { return false }
+        if code == keyDown || !isRepeat { lastPress = ProcessInfo.processInfo.systemUptime }
         guard !isRepeat else { return true }  // our own clock repeats
         keyDown = code
         burst = 0
@@ -109,6 +111,7 @@ final class Scroller {
     }
 
     /// The window server sends a wheel event to what lies under the event, and takes the pointer there.
+    /// No scroll phases: with them AppKit adds its own momentum, and a short press moves twice as far.
     private func turn(_ points: Int) {
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
                                   wheel1: Int32(-points), wheel2: 0, wheel3: 0) else { return }
@@ -122,8 +125,9 @@ final class Scroller {
     // MARK: Reasons to end
 
     private func check() {
-        // Without the key-up the panel would never stop: ask the system too.
-        if watchesKeyboard, let key = keyDown, !CGEventSource.keyState(.combinedSessionState, key: key) { _ = release(key) }
+        // Without the key-up the panel would never stop: ask the system too. Not in the first second and not
+        // while the key repeats, because a wrong answer here stops a panel that must go on.
+        if let key = keyDown, ProcessInfo.processInfo.systemUptime - lastPress > 1, !isKeyDown(key) { _ = release(key) }
         if !keyboardWorks() || !panelIsReachable { onEnd() }
     }
 

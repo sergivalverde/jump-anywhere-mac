@@ -1,6 +1,7 @@
 /// Short, prefix-free labels made of home-row letters.
 public enum Labels {
     public static let homeRow: [Character] = Array("asdfghjkl")
+    public static let digits: [Character] = Array("123456789")
 
     /// `count` labels, shortest first. No label is the start of another one, so a
     /// label acts as soon as its last letter is typed, without Return.

@@ -19,6 +19,8 @@ public final class Session {
     /// Tests feed keys by hand and never listen to the real keyboard.
     public var listens = true
     public var only: CGWindowID?
+    /// Asks the hardware. The session state forgets a key as soon as our tap keeps it from the apps.
+    public var isKeyDown: (UInt16) -> Bool = { CGEventSource.keyState(.hidSystemState, key: $0) }
     /// False when a password field took the keyboard or macOS took our tap away. Then the scroll mode ends.
     public lazy var keyboardWorks: () -> Bool = { [weak self] in
         guard let self, self.listens else { return true }
@@ -88,7 +90,8 @@ public final class Session {
                                                 total: CFAbsoluteTimeGetCurrent() - begin, usedOCR: false))
                 }
                 self.targets = result.targets
-                self.matcher = Matcher(labels: Labels.make(result.targets.count))
+                let alphabet = mode == .scroll ? Labels.digits : Labels.homeRow
+                self.matcher = Matcher(labels: Labels.make(result.targets.count, alphabet: alphabet))
                 self.overlay.show(result.targets.map(\.rect), matcher: self.matcher, mode: mode,
                                   desktop: desktop, placement: self.placement)
                 self.onLabels(Timing(mode: mode, targets: result.targets.count, scan: scanned - begin,
@@ -133,7 +136,7 @@ public final class Session {
         tapTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             guard let self else { return }
             // The key-up can get lost (another app, a sleep): ask the system too.
-            if self.listens, let key = self.keyGuard.heldKey, !CGEventSource.keyState(.combinedSessionState, key: key) {
+            if self.listens, let key = self.keyGuard.heldKey, !self.isKeyDown(key) {
                 self.keyGuard.released(key)
             }
             if self.keyGuard.isOver(at: ProcessInfo.processInfo.systemUptime) { self.stopTap() }
@@ -143,8 +146,8 @@ public final class Session {
     /// Starts to scroll one panel. Its own checks end it when it can no longer work.
     private func scroll(_ panel: Target) {
         targets = []
-        if let desktop { overlay.showSelected(panel.rect, desktop: desktop, placement: placement) }
-        scroller = Scroller(panel: panel, watchesKeyboard: listens) { [weak self] in
+        overlay.hide()
+        scroller = Scroller(panel: panel, isKeyDown: isKeyDown) { [weak self] in
             self?.keyboardWorks() ?? false
         }
         scroller?.onEnd = { [weak self] in self?.cancel() }
@@ -201,10 +204,10 @@ public final class Session {
         case kVK_Delete: matcher.deleteLast(); overlay.update(matcher); return true
         default: break
         }
-        guard let letter = characters.first, letter.isLetter else { return true }
+        guard let character = characters.first, character.isLetter || character.isNumber else { return true }
         // The rest of a label that began with a mistake must not choose something else.
         if keyGuard.swallows(code, isText: true, isRepeat: false, at: now) { return true }
-        switch matcher.type(letter) {
+        switch matcher.type(character) {
         case .ignored: keyGuard.start(at: now, for: KeyGuard.afterMistake, key: code)
         case .partial: overlay.update(matcher)
         case .chosen(let index):

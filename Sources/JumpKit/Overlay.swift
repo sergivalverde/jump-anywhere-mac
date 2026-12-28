@@ -17,13 +17,11 @@ public final class Overlay {
 
     public init() {}
 
-    public func show(_ rects: [CGRect], matcher: Matcher, mode: Mode, desktop: Desktop, placement: Placement = .onTop,
-                     selected: Bool = false) {
+    public func show(_ rects: [CGRect], matcher: Matcher, mode: Mode, desktop: Desktop, placement: Placement = .onTop) {
         hide()
         for screen in desktop.screens {
             let view = LabelView(frame: CGRect(origin: .zero, size: screen.size))
             view.mode = mode
-            view.selected = selected
             view.matcher = matcher
             view.items = rects.enumerated().compactMap { i, r in
                 screen.intersects(r) ? (i, r.offsetBy(dx: -screen.minX, dy: -screen.minY)) : nil
@@ -56,11 +54,6 @@ public final class Overlay {
         CATransaction.flush()
     }
 
-    /// The one panel that scrolls now: an outline and the keys that work.
-    public func showSelected(_ rect: CGRect, desktop: Desktop, placement: Placement = .onTop) {
-        show([rect], matcher: Matcher(labels: [""]), mode: .scroll, desktop: desktop, placement: placement, selected: true)
-    }
-
     public func update(_ matcher: Matcher) {
         for panel in panels {
             guard let view = panel.contentView as? LabelView else { continue }
@@ -79,13 +72,11 @@ private final class LabelView: NSView {
     var items: [(index: Int, rect: CGRect)] = []
     var matcher = Matcher(labels: [])
     var mode = Mode.controls
-    var selected = false
 
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        if selected { return drawSelected() }
-        let size: CGFloat = mode == .controls ? 12 : mode == .words ? 10 : 26
+        let size: CGFloat = mode == .controls ? 12 : mode == .words ? 10 : 13
         let font = NSFont.monospacedSystemFont(ofSize: size, weight: .bold)
         let normal: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         let done: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(0.35)]
@@ -98,11 +89,8 @@ private final class LabelView: NSView {
             let label = matcher.labels[index].uppercased()
             let box = CGSize(width: letter.width * CGFloat(label.count) + 5, height: letter.height + (mode == .controls ? 1 : -1))
             var origin = CGPoint(x: rect.minX, y: rect.midY - box.height / 2)
-            if mode == .scroll {  // in the middle, with the edge of the panel
+            if mode == .scroll {  // in the middle of the panel
                 origin.x = rect.midX - box.width / 2
-                let edge = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6)
-                edge.lineWidth = 2
-                fill.withAlphaComponent(0.8).setStroke(); edge.stroke()
             } else if rect.height > 60 { origin = CGPoint(x: rect.minX + 4, y: rect.minY + 4) }  // editors, big cards
             origin.x = min(max(origin.x, 0), bounds.width - box.width)
             origin.y = min(max(origin.y, 0), bounds.height - box.height)
@@ -114,22 +102,5 @@ private final class LabelView: NSView {
             if typed > 0 { text.addAttributes(done, range: NSRange(location: 0, length: min(typed, label.count))) }
             text.draw(at: CGPoint(x: frame.minX + 2.5, y: frame.minY + (box.height - letter.height) / 2))
         }
-    }
-
-    private func drawSelected() {
-        guard let rect = items.first?.rect.intersection(bounds), !rect.isNull else { return }
-        let color = NSColor(srgbRed: 1, green: 0.55, blue: 0.1, alpha: 1)
-        let edge = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6)
-        edge.lineWidth = 4
-        color.setStroke()
-        edge.stroke()
-        let text = NSAttributedString(string: "j ↓  k ↑   d/u ½   gg/G   esc", attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.black])
-        let size = text.size()
-        guard size.width + 24 < rect.width else { return }
-        let pill = CGRect(x: rect.maxX - size.width - 20, y: rect.maxY - size.height - 14, width: size.width + 12, height: size.height + 6)
-        color.withAlphaComponent(0.95).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
-        text.draw(at: CGPoint(x: pill.minX + 6, y: pill.minY + 3))
     }
 }

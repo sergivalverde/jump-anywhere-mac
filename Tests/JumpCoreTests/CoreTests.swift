@@ -20,6 +20,7 @@ import Testing
         #expect(Labels.make(81).allSatisfy { $0.count == 2 })
         #expect(Labels.make(729).map(\.count).max() == 3)
         for n in [10, 100, 800] { let c = Labels.make(n).map(\.count); #expect(c == c.sorted()) }
+        #expect(Labels.make(3, alphabet: Labels.digits) == ["1", "2", "3"])
     }
 }
 

@@ -77,7 +77,7 @@ final class SelfTest {
         let table = t.indices.max { t[$0].rect.minY < t[$1].rect.minY }!
         let pointer = CGEvent(source: nil)!.location
         for c in session.shownLabels[table] { _ = session.key(5, String(c), []) }
-        check("the label selects the panel", session.scrollingPanel != nil && !session.overlayWindows.isEmpty)
+        check("the label selects the panel", session.scrollingPanel != nil && session.overlayWindows.isEmpty)
 
         check("j is kept from the app", press("j", 38, hold: 0.03))
         let short = place("table") ?? 0
@@ -129,6 +129,25 @@ final class SelfTest {
         session.release(38)
         spin(0.2)
         check("then the keyboard is free", !session.isGuarding && !session.key(38, "j", []))
+        // The keyboard is not touched here, so the test says which key is down.
+        let hardware = session.isKeyDown
+        var isDown = true
+        session.isKeyDown = { _ in isDown }
+        SelfTest.waitForQuietHands()
+        session.start(.scroll); spin(4) { self.session.isShowing }
+        for c in session.shownLabels[table] { _ = session.key(5, String(c), []) }
+        _ = session.key(38, "j", [])
+        var stops: [Int] = [place("table") ?? 0]
+        for _ in 0..<5 { spin(0.5); stops.append(place("table") ?? 0) }
+        let gains = zip(stops.dropFirst(), stops).map { $0 - $1 }
+        check("j held 2.5 s never stops: \(gains) points each half second", gains.allSatisfy { $0 > 250 })
+        isDown = false  // the key-up got lost
+        spin(0.5)
+        let rest = place("table"); spin(0.4)
+        check("a lost key-up stops it", rest == place("table"))
+        session.isKeyDown = hardware
+        _ = press("g", 5, hold: 0.02); _ = press("g", 5, hold: 0.1)
+        session.cancel()
         select(); _ = press("g", 5, hold: 0.02); _ = press("g", 5, hold: 0.1)  // the word test needs the first lines
         session.cancel()
         select()

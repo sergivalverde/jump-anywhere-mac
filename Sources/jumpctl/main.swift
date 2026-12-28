@@ -111,6 +111,14 @@ case "keys":
     }
     post(); print("the tap sees the key before the hot key:", tapped == 1, "and lets it pass:", hot == 2)
     post(); print("a kept key goes no further:", tapped == 2 && hot == 2)
+    // A key that our tap keeps: which of the two key states still knows that it is down?
+    let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_F20), keyDown: true)!
+    down.setIntegerValueField(.eventSourceUserData, value: tag); down.post(tap: .cghidEventTap); spin(0.2)
+    print("kept key is down for the session:", CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_F20)),
+          "for the hardware:", CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_F20)))
+    tapped = 2
+    let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_F20), keyDown: false)!
+    up.setIntegerValueField(.eventSourceUserData, value: tag); up.post(tap: .cghidEventTap); spin(0.1)
     tap?.stop(); post(); print("a stopped tap is gone:", tapped == 2 && hot == 3)
 case "selftest":
     exit(SelfTest().run())
