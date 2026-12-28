@@ -23,8 +23,8 @@ cat > "$NEW/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Jump Anywhere</string>
 <key>CFBundleExecutable</key><string>JumpAnywhere</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>15.2</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
