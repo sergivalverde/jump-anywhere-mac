@@ -31,13 +31,23 @@ cat > "$NEW/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 xattr -cr "$NEW"
-codesign --force --sign - --identifier "$ID" "$NEW"
+# With this certificate in the keychain, macOS keeps the permissions from one build to the next.
+# Without it the signature is ad hoc, and each change of the code loses them.
+CERT="Jump Anywhere Local Signing"
+IDENTITY="$(security find-identity -p codesigning | awk -v n="\"$CERT\"" 'index($0, n) { print $2; exit }')"
+codesign --force --timestamp=none --sign "${IDENTITY:--}" --identifier "$ID" "$NEW"
 
+# What macOS remembers with a permission.
+rule_of() { codesign -d -r- "$1" 2>/dev/null | sed -n 's/^.*designated => //p'; }
 hash_of() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
-if [ -d "$APP" ] && [ "$(hash_of "$APP")" = "$(hash_of "$NEW")" ]; then
+if [ -d "$APP" ] && [ "$(hash_of "$APP")" = "$(hash_of "$NEW")" ] && [ "$(rule_of "$APP")" = "$(rule_of "$NEW")" ]; then
   echo "Same app as before: permissions stay valid."
 else
-  [ -d "$APP" ] && echo "The app changed: macOS forgets its permissions. See README, 'After a rebuild'."
+  if [ -d "$APP" ] && [ "$(rule_of "$APP")" = "$(rule_of "$NEW")" ]; then
+    echo "New build, same certificate: permissions stay valid."
+  elif [ -d "$APP" ]; then
+    echo "The signature changed: macOS forgets its permissions. See README, 'After a rebuild'."
+  fi
   mkdir -p "$OUT"
   rm -rf "$APP"
   ditto "$NEW" "$APP"

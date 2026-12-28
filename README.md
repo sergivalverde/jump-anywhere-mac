@@ -45,10 +45,13 @@ The app asks for them from its window. Grant them in System Settings, Privacy & 
 
 ### After a rebuild
 
-There is no signing identity on this Mac, so the signature is ad hoc. macOS then ties the permissions to the exact
-build (`codesign -d -r- "build/Jump Anywhere.app"` shows `cdhash`). A build with a code change is a new app to macOS,
-although the switch in System Settings can still look on. Remove "Jump Anywhere" from both lists with the minus button
-and grant it again. `build.sh` keeps the old bundle when nothing changed. A fixed certificate solves this.
+macOS ties the permissions to the signature of the app.
+
+- With a certificate named "Jump Anywhere Local Signing" in the keychain, `build.sh` signs with it, and the permissions
+  should stay from one build to the next. Make one in Keychain Access: Certificate Assistant, Create a Certificate,
+  Self-Signed Root, Code Signing. It is good for this Mac only, it does not replace a Developer ID.
+- Without it the signature is ad hoc, and a build with a code change is a new app to macOS, although the switch in System
+  Settings can still look on. Remove "Jump Anywhere" from both lists with the minus button and grant it again.
 
 ## How it works
 
