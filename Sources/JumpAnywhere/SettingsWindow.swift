@@ -48,12 +48,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         accessibility = button(#selector(askAccessibility))
         screen = button(#selector(askScreen))
-        recorders = [.controls: button(#selector(recordControls)), .words: button(#selector(recordWords))]
+        recorders = [.controls: button(#selector(recordControls)), .words: button(#selector(recordWords)),
+                     .scroll: button(#selector(recordScroll))]
         let grid = NSGridView(views: [
             [label("Accessibility"), accessibility],
             [label("Screen Recording"), screen],
             [label("Buttons, links and fields"), recorders[.controls]!],
             [label("Words"), recorders[.words]!],
+            [label("Scroll a panel with j and k"), recorders[.scroll]!],
         ])
         grid.rowSpacing = 10
         grid.columnSpacing = 16
@@ -94,10 +96,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     @objc private func recordControls() { record(.controls) }
     @objc private func recordWords() { record(.words) }
+    @objc private func recordScroll() { record(.scroll) }
     @objc private func resetShortcuts() {
         stopRecording()
-        Settings.set(nil, .controls)
-        Settings.set(nil, .words)
+        Mode.allCases.forEach { Settings.set(nil, $0) }
         changed()
         refresh()
     }
@@ -110,8 +112,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 { self.stopRecording(); return nil }
-            let other: Mode = mode == .controls ? .words : .controls
-            guard let shortcut = Shortcut(event: event), shortcut != Settings.shortcut(other) else { NSSound.beep(); return nil }
+            let others = Mode.allCases.filter { $0 != mode }.map(Settings.shortcut)
+            guard let shortcut = Shortcut(event: event), !others.contains(shortcut) else { NSSound.beep(); return nil }
             Settings.set(shortcut, mode)
             self.stopRecording()
             return nil

@@ -41,6 +41,15 @@ public struct Shortcut: Codable, Equatable {
 
     public static let controls = Shortcut(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(controlKey | optionKey), key: "J")
     public static let words = Shortcut(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(controlKey | optionKey), key: "K")
+    public static let scroll = Shortcut(keyCode: UInt32(kVK_ANSI_L), modifiers: UInt32(controlKey | optionKey), key: "L")
+
+    public static func standard(_ mode: Mode) -> Shortcut {
+        switch mode {
+        case .controls: return controls
+        case .words: return words
+        case .scroll: return scroll
+        }
+    }
 }
 
 public final class HotKeys {

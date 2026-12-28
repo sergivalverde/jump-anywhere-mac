@@ -1,9 +1,11 @@
 #!/bin/bash
 # Builds "build/Jump Anywhere.app". With --open it also starts it.
+# JUMP_OUT=folder puts the app there, so a test build does not touch the one in use.
 # When nothing changed, the app on disk stays as it is, and so do its macOS permissions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP="$PWD/build/Jump Anywhere.app"
+OUT="${JUMP_OUT:-$PWD/build}"
+APP="$OUT/Jump Anywhere.app"
 ID="ai.tensormedical.jumpanywhere"
 
 swift build -c release --product JumpAnywhere
@@ -36,7 +38,7 @@ if [ -d "$APP" ] && [ "$(hash_of "$APP")" = "$(hash_of "$NEW")" ]; then
   echo "Same app as before: permissions stay valid."
 else
   [ -d "$APP" ] && echo "The app changed: macOS forgets its permissions. See README, 'After a rebuild'."
-  mkdir -p build
+  mkdir -p "$OUT"
   rm -rf "$APP"
   ditto "$NEW" "$APP"
 fi

@@ -28,6 +28,9 @@ public final class KeyTap {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
 
+    /// False when macOS took the tap away: then the keys go to the app again.
+    var isAlive: Bool { port.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+
     public func stop() {
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let port { CGEvent.tapEnable(tap: port, enable: false); CFMachPortInvalidate(port) }

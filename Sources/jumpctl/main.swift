@@ -49,6 +49,12 @@ case "ocr":
             print("fast \(fast) tiles \(nx)x\(ny): \(count) words, \(best) ms")
         }
     }
+case "panels":
+    // Apps, roles and frames only.
+    let t0 = CFAbsoluteTimeGetCurrent()
+    let r = TargetFinder.find(.scroll, desktop: Desktop.current(only: only), windowsOnly: only != nil)
+    print("\(since(t0)) ms")
+    for t in r.targets { print("  \(appName(t.pid)) \(t.role) \(t.rect.integral) wheel at \(Int(t.point.x)),\(Int(t.point.y))") }
 case "bench":
     // Shortcut to labels drawn, in one warm process like the app. The labels stay behind everything.
     let session = Session()
@@ -116,6 +122,24 @@ case "cold":
         let n = Scanner(desktop: desktop, mode: .controls, budget: 0.6).run(windowsOnly: true).targets.count
         print("\(since(t)) ms: \(n) targets"); usleep(150_000)
     }
+case "scroll":
+    // Real scrolling in a test window that is on top: jumpctl scroll --window id --target n. The window logs where it is.
+    guard let only else { print("needs --window"); break }
+    let session = Session()
+    session.listens = false
+    session.only = only
+    session.start(.scroll); spin(3) { session.isShowing || session.scrollingPanel != nil }
+    if session.isShowing { for c in session.shownLabels[Int(option("--target") ?? "") ?? 0] { _ = session.key(5, String(c), []) } }
+    guard let panel = session.scrollingPanel else { print("no panel"); break }
+    print("panel", panel.role, panel.rect)
+    for (c, code, hold) in [("j", 38, 0.6), ("k", 40, 0.3), ("d", 2, 0.02), ("u", 32, 0.02), ("G", 5, 0.1), ("g", 5, 0.02), ("g", 5, 0.1)] as [(String, UInt16, Double)] {
+        SelfTest.waitForQuietHands()
+        _ = session.key(code, c, c == "G" ? .shift : [])
+        spin(hold); session.release(code); spin(0.6)
+        print(c, session.scrollingPanel != nil)
+        if let log = option("--log"), let text = try? String(contentsOfFile: log, encoding: .utf8) { print("   ", text.split(separator: "\n").last.map(String.init) ?? "") }
+    }
+    session.cancel()
 case "jump":
     // One real jump on a test window that must be on top: jumpctl jump controls|words --window id (--target n | --word w) [--right]
     // Without --target it lists the targets.
@@ -140,5 +164,5 @@ case "fixture":
     app.delegate = fixture
     app.run()
 default:
-    print("usage: jumpctl windows | scan|bench controls|words [--window id] | shot controls|words --window id --out file.png | keys | selftest | fixture")
+    print("usage: jumpctl windows | panels [--window id] | scan|bench controls|words [--window id] | shot controls|words --window id --out file.png | keys | selftest | fixture")
 }

@@ -9,6 +9,8 @@ public struct Target {
         case field
         /// A position in an editable text: put the cursor there.
         case caret(Int)
+        /// A panel to scroll.
+        case panel
     }
     public enum Source: String { case accessibility, ocr }
 

@@ -1,7 +1,12 @@
 import AppKit
 import JumpCore
 
-public enum Mode: String { case controls, words }
+public enum Mode: String, CaseIterable {
+    case controls, words, scroll
+
+    /// The order of the Tab key.
+    var next: Mode { self == .controls ? .words : self == .words ? .scroll : .controls }
+}
 
 /// Walks the accessibility trees. Each app gets its own thread, and all of them stop at one deadline,
 /// so an app that hangs costs its own labels and nothing more.
@@ -77,6 +82,7 @@ public final class Scanner {
         let all = keys.flatMap { (found[$0] ?? []).sorted { reads($0, before: $1) } }
         let result = keys.compactMap { reports[$0] }
         lock.unlock()
+        if mode == .scroll { return (all, result) }  // PanelFinder already chose
         return (Visibility.withoutDuplicates(all.map(\.rect)).map { all[$0] }, result)
     }
 
@@ -101,6 +107,16 @@ public final class Scanner {
                 abs($0.frame.minX - frame.minX) < 3 && abs($0.frame.minY - frame.minY) < 3
                     && abs($0.frame.width - frame.width) < 3 && abs($0.frame.height - frame.height) < 3
             }) else { continue }
+            if mode == .scroll {
+                let finder = PanelFinder(app: app, pid: pid, screens: desktop.screens, deadline: deadline)
+                var panels = finder.panels(window: window, frame: frame, occluders: mine[i].occluders)
+                for p in panels.indices { panels[p].windowOrder = order }
+                mine.remove(at: i)
+                visited += finder.visited
+                count += panels.count
+                add(panels, pid)
+                continue
+            }
             let walker = walk(window, clip: frame, occluders: mine[i].occluders, pid: pid, window: window, order: order)
             mine.remove(at: i)
             visited += walker.visited
@@ -214,6 +230,7 @@ public final class Scanner {
                         if let t = self.target(node.element, role: role, kind: kind, frame: frame, clip: node.clip,
                                                occluders: occluders, pid: pid, window: window, windowFrame: clip) { targets.append(t) }
                     }
+                case .scroll: break
                 case .words:
                     if Scanner.fields.contains(role) || role == "AXStaticText" {
                         targets = self.words(node.element, role: role, clip: node.clip, occluders: occluders, pid: pid, window: window, windowFrame: clip)

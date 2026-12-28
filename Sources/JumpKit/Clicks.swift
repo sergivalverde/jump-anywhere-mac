@@ -13,7 +13,7 @@ public enum Clicks {
         if raise, bringForward(target) { usleep(90_000) }
         if !right {
             switch target.kind {
-            case .click: break
+            case .click, .panel: break
             // Chromium can say "focused" before the page has the focus, so there a click does it.
             case .field: if !isChromium(target.pid), focus(target) { return }
             case .caret(let location): if focus(target), placeCaret(target, location) { return }

@@ -4,7 +4,7 @@ import JumpKit
 /// The shortcuts, kept in the app's own preferences.
 enum Settings {
     static func shortcut(_ mode: Mode) -> Shortcut {
-        let standard = mode == .controls ? Shortcut.controls : .words
+        let standard = Shortcut.standard(mode)
         guard let data = UserDefaults.standard.data(forKey: mode.rawValue) else { return standard }
         return (try? JSONDecoder().decode(Shortcut.self, from: data)) ?? standard
     }
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
 
         session.isShortcut = { code, flags in
-            Settings.shortcut(.controls).matches(code, flags) || Settings.shortcut(.words).matches(code, flags)
+            Mode.allCases.contains { Settings.shortcut($0).matches(code, flags) }
         }
         session.onLabels = { [weak self] t in
             self?.last = "Last jump: \(t.targets) labels in \(Int(t.total * 1000)) ms"
@@ -55,10 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func registerShortcuts() {
-        let refused = hotKeys.set([
-            (Settings.shortcut(.controls), { [weak self] in self?.session.toggle(.controls) }),
-            (Settings.shortcut(.words), { [weak self] in self?.session.toggle(.words) }),
-        ])
+        let refused = hotKeys.set(Mode.allCases.map { mode in
+            (Settings.shortcut(mode), { [weak self] in self?.session.toggle(mode) })
+        })
         if let first = refused.first { toast.show("macOS does not allow \(first.text). Choose another shortcut.") }
     }
 
@@ -79,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add("Jump to buttons and links   \(Settings.shortcut(.controls).text)", #selector(jumpControls))
         add("Jump to a word   \(Settings.shortcut(.words).text)", #selector(jumpWords))
+        add("Scroll a panel   \(Settings.shortcut(.scroll).text)", #selector(scrollPanel))
         menu.addItem(.separator())
         if let last { add(last, nil) }
         if !AXIsProcessTrusted() { add("⚠️ Accessibility permission is missing", #selector(openSettings)) }
@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // The menu must be gone before the scan, or it covers what is under it.
     @objc private func jumpControls() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.session.start(.controls) } }
     @objc private func jumpWords() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.session.start(.words) } }
+    @objc private func scrollPanel() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.session.start(.scroll) } }
     @objc private func openSettings() { settings.open() }
     @objc private func quit() { NSApp.terminate(nil) }
 }

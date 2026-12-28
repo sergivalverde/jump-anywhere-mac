@@ -170,3 +170,95 @@ import Testing
         do { let r = eats(&g, 2, text: true, held: true, at: 11); #expect(r) }
     }
 }
+
+@Suite struct ScrollMotionTests {
+    /// Points moved in `seconds`, at 120 steps per second.
+    func run(_ m: inout ScrollMotion, _ seconds: Double) -> Int {
+        var sum = 0
+        for _ in 0..<Int(seconds * 120) { sum += m.step(1.0 / 120) }
+        return sum
+    }
+    @Test func aShortPressMovesAFewLinesAndStops() {
+        var m = ScrollMotion()
+        m.press(down: true)
+        var moved = run(&m, 0.03)
+        m.release()
+        moved += run(&m, 1)
+        #expect(moved == Int(ScrollMotion.tap))
+        #expect(m.isIdle)
+    }
+    @Test func upIsTheMirrorOfDown() {
+        var a = ScrollMotion(), b = ScrollMotion()
+        a.press(down: true); b.press(down: false)
+        let down = run(&a, 0.7), up = run(&b, 0.7)
+        #expect(down == -up)
+        #expect(down > 0)
+    }
+    @Test func holdingIsSmoothAndGetsFaster() {
+        var m = ScrollMotion()
+        m.press(down: true)
+        var steps: [Int] = []
+        for _ in 0..<240 { steps.append(m.step(1.0 / 120)) }
+        #expect(steps.allSatisfy { $0 >= 6 && $0 <= 19 })
+        #expect(steps.last! > steps.first! * 2)
+        m.release()
+        let after = run(&m, 0.5)
+        #expect(abs(after) <= 1)  // the last fraction of a point
+    }
+    @Test func halfPageMovesExactly() {
+        for want in [400.0, -333.0, 1.0] {
+            var m = ScrollMotion()
+            m.move(by: want)
+            let moved = run(&m, 1.5)
+            #expect(moved == Int(want))
+            #expect(m.isIdle)
+        }
+    }
+    @Test func theOtherKeyTurnsRoundAtOnce() {
+        var m = ScrollMotion()
+        m.press(down: true); _ = run(&m, 0.5)
+        m.press(down: false)
+        let back = run(&m, 0.1)
+        #expect(back < 0)
+        m.stop()
+        let still = run(&m, 1)
+        #expect(still == 0)
+    }
+}
+
+@Suite struct PanelTests {
+    let box = CGRect(x: 100, y: 100, width: 300, height: 400)
+    let screens = [CGRect(x: 0, y: 0, width: 1000, height: 1000)]
+
+    @Test func appKitContentThatDoesNotFitScrolls() {
+        #expect(Panels.overflows(box, content: [CGRect(x: 100, y: -900, width: 300, height: 5000)]))
+        #expect(Panels.overflows(box, content: [CGRect(x: 100, y: 480, width: 300, height: 20)]))
+        #expect(!Panels.overflows(box, content: [CGRect(x: 100, y: 100, width: 300, height: 200)]))
+        #expect(!Panels.overflows(box, content: [CGRect(x: 100, y: 100, width: 300, height: 1.7e13)]))
+        #expect(!Panels.overflows(box, content: []))
+    }
+    @Test func chromiumContentWithoutHeightAtAnEdgeScrolls() {
+        #expect(Panels.isScrolledOut(CGRect(x: 100, y: 500, width: 300, height: 0), of: box))
+        #expect(Panels.isScrolledOut(CGRect(x: 110, y: 100, width: 80, height: 0), of: box))
+        #expect(!Panels.isScrolledOut(CGRect(x: 100, y: 300, width: 300, height: 0), of: box))
+        #expect(!Panels.isScrolledOut(CGRect(x: 100, y: 476, width: 300, height: 24), of: box))
+        #expect(!Panels.isScrolledOut(CGRect(x: 0, y: 100, width: 0, height: 0), of: box))
+    }
+    @Test func paddingIsPartOfThePanelButTheWindowIsNot() {
+        #expect(Panels.isWrapper(box.insetBy(dx: -12, dy: 0), of: box))
+        #expect(!Panels.isWrapper(CGRect(x: 0, y: 0, width: 900, height: 500), of: box))
+    }
+    @Test func onePanelForEachPlace() {
+        let side = CGRect(x: 420, y: 100, width: 300, height: 400)
+        let inner = CGRect(x: 120, y: 300, width: 200, height: 100)
+        #expect(Panels.distinct([box, box.insetBy(dx: 3, dy: 3), side, inner]) == [0, 2, 3])
+    }
+    @Test func theWheelTurnsOutsideTheInnerPanel() {
+        let inner = CGRect(x: 150, y: 200, width: 200, height: 200)  // over the middle
+        let rects = [box, inner]
+        let outer = Panels.wheelPoint(0, of: rects, screens: screens, occluders: [])!
+        #expect(box.contains(outer) && !inner.contains(outer))
+        #expect(Panels.wheelPoint(1, of: rects, screens: screens, occluders: []) == CGPoint(x: 250, y: 300))
+        #expect(Panels.wheelPoint(0, of: rects, screens: screens, occluders: [box]) == nil)
+    }
+}

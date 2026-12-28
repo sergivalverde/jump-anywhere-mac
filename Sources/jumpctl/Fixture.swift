@@ -79,6 +79,13 @@ final class Fixture: NSObject, NSApplicationDelegate, NSTableViewDataSource, NST
         table.dataSource = self; table.delegate = self
         tableScroll.documentView = table; tableScroll.hasVerticalScroller = true
         place(tableScroll, 10, 10, 340, 90)
+        for (name, scroll) in [("editor", textScroll), ("table", tableScroll)] {
+            scroll.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { n in
+                let clip = n.object as! NSClipView
+                report("scroll \(name) \(Int(clip.bounds.minY)) of \(Int(clip.documentRect.height - clip.bounds.height))")
+            }
+        }
         panel.orderFrontRegardless()
         text.scrollToBeginningOfDocument(nil)
         report("window \(panel.windowNumber)")

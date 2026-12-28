@@ -10,6 +10,8 @@ func spin(_ seconds: Double, until ok: () -> Bool = { false }) {
      }
 }
 
+extension String { var toInt: Int? { Int(self) } }
+
 /// The whole path on the test window: labels, letters, real clicks. It touches no other window.
 final class SelfTest {
     var lines: [String] = []
@@ -43,7 +45,7 @@ final class SelfTest {
     static func safeAct(_ id: CGWindowID) -> (Target, Bool) -> Void {
         { target, right in
             // Do not move the pointer while the person uses it.
-            while CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 1 { usleep(50_000) }
+            SelfTest.waitForQuietHands()
             guard Desktop.current().windows.first(where: { $0.frame.contains(target.point) })?.id == id else {
                 print("  the test window is not on top: no click"); return
             }
@@ -52,6 +54,99 @@ final class SelfTest {
             usleep(30_000)
             CGWarpMouseCursorPosition(pointer)
         }
+    }
+
+    /// Real wheel events over the table of the test window, driven by j and k.
+    func scrollTest() {
+        print("scroll")
+        func place(_ name: String) -> Int? {
+            lines.last { $0.hasPrefix("scroll \(name)") }?.split(separator: " ")[2].description.toInt
+        }
+        func press(_ c: String, _ code: UInt16, hold: Double, _ flags: NSEvent.ModifierFlags = []) -> Bool {
+            SelfTest.waitForQuietHands()
+            let ours = session.key(code, c, flags)
+            spin(hold)
+            session.release(code)
+            spin(0.45)
+            return ours
+        }
+        session.start(.scroll); spin(4) { self.session.isShowing }
+        var t = session.shownTargets
+        check("one label for the editor and one for the table", t.count == 2, "\(t.map(\.rect))")
+        guard t.count == 2 else { return session.cancel() }
+        let table = t.indices.max { t[$0].rect.minY < t[$1].rect.minY }!
+        let pointer = CGEvent(source: nil)!.location
+        for c in session.shownLabels[table] { _ = session.key(5, String(c), []) }
+        check("the label selects the panel", session.scrollingPanel != nil && !session.overlayWindows.isEmpty)
+
+        check("j is kept from the app", press("j", 38, hold: 0.03))
+        let short = place("table") ?? 0
+        check("a short j moves down a few lines: \(short) points", (40...70).contains(short))
+        let before = lines.count
+        var seen = 0
+        let tap = KeyTap { if $0.type == .scrollWheel, Session.isOurWheel($0) { seen += 1 }; return false }
+        _ = press("j", 38, hold: 0.6)
+        tap?.stop()
+        check("a key tap sees our wheel events and knows them: \(seen)", seen > 25)
+        let long = (place("table") ?? 0) - short
+        let events = lines[before...].filter { $0.hasPrefix("scroll table") }.count
+        check("j held 0.6 s moves \(long) points in \(events) small steps", long > 300 && events >= 25)
+        _ = press("k", 40, hold: 0.3)
+        let up = short + long - (place("table") ?? 0)
+        check("k held 0.3 s moves up \(up) points", up > 100 && up < long)
+        var here = place("table") ?? 0
+        _ = press("d", 2, hold: 0.02)
+        let half = Int(session.scrollingPanel?.rect.height ?? 0) / 2
+        check("d moves half a page: \((place("table") ?? 0) - here) of \(half)", abs((place("table") ?? 0) - here - half) <= 2)
+        here = place("table") ?? 0
+        _ = press("u", 32, hold: 0.02)
+        check("u moves it back: \((place("table") ?? 0) - here)", abs(here - (place("table") ?? 0) - half) <= 2)
+        _ = press("G", 5, hold: 0.1, .shift)
+        let end = lines.last { $0.hasPrefix("scroll table") } ?? ""
+        check("G goes to the end: \(end)", !end.isEmpty && end.split(separator: " ")[2] == end.split(separator: " ")[4])
+        _ = press("g", 5, hold: 0.02); _ = press("g", 5, hold: 0.1)
+        check("gg goes to the top: \(place("table") ?? -1)", place("table") == 0)
+        if session.scrollingPanel == nil { print("  the mode ended early: something covered the test window or the person changed app") }
+        check("the editor did not move", place("editor") ?? 0 == 0)
+        check("other letters are kept from the app too", session.key(0, "a", []) && session.scrollingPanel != nil)
+        check("Esc ends it", session.key(53, "\u{1b}", []) && !session.isActive && session.overlayWindows.isEmpty)
+        spin(0.1)
+        let back = CGEvent(source: nil)!.location
+        check("the pointer is back in its place", hypot(back.x - pointer.x, back.y - pointer.y) < 2, "\(pointer) \(back)")
+
+        func select() {
+            session.start(.scroll); spin(4) { self.session.isShowing }
+            t = session.shownTargets
+            for c in session.shownLabels.first ?? "" { _ = session.key(5, String(c), []) }
+        }
+        select()
+        check("a ⌘ shortcut passes and ends it", !session.key(8, "c", .command) && !session.isActive)
+        select(); SelfTest.waitForQuietHands()
+        _ = session.key(38, "j", [])
+        spin(0.1)
+        _ = session.key(53, "\u{1b}", [])
+        check("j still down after Esc does not get into the app", session.key(38, "j", [], isRepeat: true))
+        session.release(38)
+        spin(0.2)
+        check("then the keyboard is free", !session.isGuarding && !session.key(38, "j", []))
+        select(); _ = press("g", 5, hold: 0.02); _ = press("g", 5, hold: 0.1)  // the word test needs the first lines
+        session.cancel()
+        select()
+        let works = session.keyboardWorks
+        session.keyboardWorks = { false }
+        spin(0.5)
+        check("a lost keyboard ends it", !session.isActive)
+        session.keyboardWorks = works
+        select()
+        _ = session.key(48, "\t", [])
+        spin(2) { self.session.isShowing }
+        check("Tab goes on to the buttons", session.shownTargets.contains { $0.role == "AXButton" })
+        session.cancel()
+    }
+
+    /// The wheel and the clicks move the pointer: not while the person uses it.
+    static func waitForQuietHands() {
+        while CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 1 { usleep(50_000) }
     }
 
     func run() -> Int32 {
@@ -142,6 +237,8 @@ final class SelfTest {
         session.cancel()
         spin(0.4)
         session.act = act
+
+        scrollTest()
 
         print("words")
         labels(.words)
