@@ -16,6 +16,7 @@ Prototype. Press a shortcut, letters appear over what is visible on the screen, 
 ## Build and open
 
     scripts/build.sh --open      # makes "build/Jump Anywhere.app" and starts it
+    scripts/dmg.sh               # packs that app into build/Jump-Anywhere-VERSION.dmg for a release
     scripts/test.sh              # unit tests (Swift Testing, no Xcode needed)
 
 ## Permissions
