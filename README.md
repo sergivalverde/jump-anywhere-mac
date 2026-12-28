@@ -49,3 +49,7 @@ and grant it again. `build.sh` keeps the old bundle when nothing changed. A fixe
   screen reader. Answer "No" there, or set `"editor.accessibilitySupport": "off"`.
 - The letters stop when a password field is active, because macOS hides the keyboard then.
 - OCR sometimes misses a word or takes an icon for text.
+
+## License
+
+[MIT](LICENSE)
