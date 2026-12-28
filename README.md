@@ -11,7 +11,7 @@ Prototype. Press a shortcut, letters appear over what is visible on the screen, 
 - Tab changes the mode. Delete removes a letter. Esc, a click or a scroll closes the letters.
 - After a jump, letters go nowhere for 0.25 s (0.7 s after a wrong letter), and a held key stays out until it goes up.
   Thus no stray letter gets into a document. Escape and shortcuts pass at once.
-- Change the shortcuts in the menu bar icon, "Atajos y permisos…".
+- Change the shortcuts in the menu bar icon, "Shortcuts and Permissions…".
 
 ## Build and open
 

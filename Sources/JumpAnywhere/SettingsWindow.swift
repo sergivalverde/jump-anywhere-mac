@@ -50,18 +50,18 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         screen = button(#selector(askScreen))
         recorders = [.controls: button(#selector(recordControls)), .words: button(#selector(recordWords))]
         let grid = NSGridView(views: [
-            [label("Accesibilidad"), accessibility],
-            [label("Grabación de pantalla"), screen],
-            [label("Botones, enlaces y campos"), recorders[.controls]!],
-            [label("Palabras"), recorders[.words]!],
+            [label("Accessibility"), accessibility],
+            [label("Screen Recording"), screen],
+            [label("Buttons, links and fields"), recorders[.controls]!],
+            [label("Words"), recorders[.words]!],
         ])
         grid.rowSpacing = 10
         grid.columnSpacing = 16
-        let reset = NSButton(title: "Volver a los atajos de fábrica", target: self, action: #selector(resetShortcuts))
+        let reset = NSButton(title: "Restore Default Shortcuts", target: self, action: #selector(resetShortcuts))
         reset.bezelStyle = .rounded
         let stack = NSStackView(views: [
-            label("Permisos y atajos", bold: true), grid, reset,
-            label("Accesibilidad sirve para ver los botones y hacer clic. Grabación de pantalla sirve para leer palabras en las apps que no las dan. Las imágenes se quedan en la memoria: no se guardan ni salen de este Mac.\n\nPara cambiar un atajo, haz clic en él y pulsa las teclas nuevas. Esc lo deja como estaba.", small: true),
+            label("Permissions and shortcuts", bold: true), grid, reset,
+            label("Accessibility finds the buttons and clicks them. Screen Recording reads words in apps that do not give them. Pictures stay in memory: the app does not save them or send them.\n\nIf the switch in System Settings is on but the permission is still missing here, remove Jump Anywhere from that list with the minus button and grant it again.\n\nTo change a shortcut, click it and press the new keys. Esc keeps the old one.", small: true),
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -78,12 +78,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func refresh() {
         func show(_ b: NSButton, _ granted: Bool) {
-            b.title = granted ? "✓ Concedido" : "Conceder…"
+            b.title = granted ? "✓ Granted" : "Grant…"
             b.isEnabled = !granted
         }
         show(accessibility, AXIsProcessTrusted())
         show(screen, CGPreflightScreenCaptureAccess())
-        for (mode, b) in recorders { b.title = recordingMode == mode ? "Pulsa las teclas…" : Settings.shortcut(mode).text }
+        for (mode, b) in recorders { b.title = recordingMode == mode ? "Press the keys…" : Settings.shortcut(mode).text }
     }
 
     // macOS shows its own question and adds the app to the list. The person decides there.

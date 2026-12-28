@@ -33,9 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Settings.shortcut(.controls).matches(code, flags) || Settings.shortcut(.words).matches(code, flags)
         }
         session.onLabels = { [weak self] t in
-            self?.last = "Último salto: \(t.targets) letras en \(Int(t.total * 1000)) ms"
+            self?.last = "Last jump: \(t.targets) labels in \(Int(t.total * 1000)) ms"
             if t.mode == .words, !t.usedOCR, !CGPreflightScreenCaptureAccess() {
-                self?.toast.show("Sin permiso de Grabación de pantalla: solo salen las palabras que la app deja leer.")
+                self?.toast.show("No Screen Recording permission: only the words that the app gives have labels.")
             }
         }
         session.onProblem = { [weak self] in self?.explain($0) }
@@ -59,14 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             (Settings.shortcut(.controls), { [weak self] in self?.session.toggle(.controls) }),
             (Settings.shortcut(.words), { [weak self] in self?.session.toggle(.words) }),
         ])
-        if let first = refused.first { toast.show("macOS no deja usar \(first.text). Elige otro atajo.") }
+        if let first = refused.first { toast.show("macOS does not allow \(first.text). Choose another shortcut.") }
     }
 
     private func explain(_ problem: Session.Problem) {
         switch problem {
         case .accessibility: settings.open()
-        case .secureInput: toast.show("Hay un campo de contraseña activo: macOS no deja leer el teclado ahora.")
-        case .nothingFound: toast.show("No encuentro nada donde saltar.")
+        case .secureInput: toast.show("A password field is active: macOS does not let the app read the keyboard now.")
+        case .nothingFound: toast.show("Nothing to jump to here.")
         }
     }
 
@@ -77,15 +77,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.target = self
             menu.addItem(i)
         }
-        add("Saltar a botones y enlaces   \(Settings.shortcut(.controls).text)", #selector(jumpControls))
-        add("Saltar a una palabra   \(Settings.shortcut(.words).text)", #selector(jumpWords))
+        add("Jump to buttons and links   \(Settings.shortcut(.controls).text)", #selector(jumpControls))
+        add("Jump to a word   \(Settings.shortcut(.words).text)", #selector(jumpWords))
         menu.addItem(.separator())
         if let last { add(last, nil) }
-        if !AXIsProcessTrusted() { add("⚠️ Falta el permiso de Accesibilidad", #selector(openSettings)) }
-        if !CGPreflightScreenCaptureAccess() { add("⚠️ Falta el permiso de Grabación de pantalla", #selector(openSettings)) }
-        add("Atajos y permisos…", #selector(openSettings), key: ",")
+        if !AXIsProcessTrusted() { add("⚠️ Accessibility permission is missing", #selector(openSettings)) }
+        if !CGPreflightScreenCaptureAccess() { add("⚠️ Screen Recording permission is missing", #selector(openSettings)) }
+        add("Shortcuts and Permissions…", #selector(openSettings), key: ",")
         menu.addItem(.separator())
-        add("Salir de Jump Anywhere", #selector(quit), key: "q")
+        add("Quit Jump Anywhere", #selector(quit), key: "q")
     }
 
     // The menu must be gone before the scan, or it covers what is under it.

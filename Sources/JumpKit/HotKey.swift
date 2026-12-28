@@ -15,7 +15,7 @@ public struct Shortcut: Codable, Equatable {
     public init?(event: NSEvent) {
         let m = Shortcut.carbon(event.modifierFlags)
         guard m & UInt32(controlKey | optionKey | cmdKey) != 0 else { return nil }
-        let names: [Int: String] = [kVK_Space: "Espacio", kVK_Return: "↩", kVK_Tab: "⇥"]
+        let names: [Int: String] = [kVK_Space: "Space", kVK_Return: "↩", kVK_Tab: "⇥"]
         let key = names[Int(event.keyCode)] ?? (event.charactersIgnoringModifiers ?? "?").uppercased()
         self.init(keyCode: UInt32(event.keyCode), modifiers: m, key: key)
     }
