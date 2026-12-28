@@ -14,11 +14,16 @@ public enum Clicks {
         if !right {
             switch target.kind {
             case .click: break
-            case .field: if focus(target) { return }
+            // Chromium can say "focused" before the page has the focus, so there a click does it.
+            case .field: if !isChromium(target.pid), focus(target) { return }
             case .caret(let location): if focus(target), placeCaret(target, location) { return }
             }
         }
         click(target.point, right: right)
+    }
+
+    private static func isChromium(_ pid: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: pid).map(ChromiumSwitch.isChromium) ?? false
     }
 
     private static func focus(_ target: Target) -> Bool {
